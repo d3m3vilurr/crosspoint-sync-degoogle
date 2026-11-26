@@ -62,25 +62,42 @@ jobs:
       - name: Set Android NDK Environment Variable
         run: echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> $GITHUB_ENV
 
-      # 7. Restore keystore for consistent APK signing
-      - name: Restore Android Keystore
+      # 7. Restore cached Android keystore if it exists
+      - name: Cache Android Keystore
+        id: cache-keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/signing.keystore
+          key: android-nightly-signing-keystore-v1
+
+      # 8. Generate a new keystore automatically if no cached keystore was found
+      - name: Generate Android Keystore if Missing
+        if: steps.cache-keystore.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.android
-          echo "${{ secrets.ANDROID_DEBUG_KEYSTORE }}" | base64 -d > ~/.android/signing.keystore
+          keytool -genkey -v \
+            -keystore ~/.android/signing.keystore \
+            -alias androiddebugkey \
+            -storepass android \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
 
-      # 8. Install npm packages and initialize Tauri Android inside 'source/app'
+      # 9. Install npm packages and initialize Tauri Android inside 'source/app'
       - name: Install dependencies & Init Tauri Android
         working-directory: source/app
         run: |
           npm install
           npm run tauri android init
 
-      # 9. Build unsigned release APK
+      # 10. Build unsigned release APK
       - name: Build Release APK
         working-directory: source/app
         run: npm run tauri android build
 
-      # 10. Sign the release APK using Android SDK's apksigner
+      # 11. Sign the release APK using the cached or newly generated keystore
       - name: Sign Release APK
         run: |
           UNSIGNED_APK=$(find source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release -name "*-unsigned.apk" | head -n 1)
@@ -94,7 +111,7 @@ jobs:
             --out "$SIGNED_APK" \
             "$UNSIGNED_APK"
 
-      # 11. Temporarily disabled release upload during manual build testing
+      # 12. Temporarily disabled release upload during manual build testing
       # - name: Upload APK to Nightly Release
       #   uses: softprops/action-gh-release@v2
       #   with:
