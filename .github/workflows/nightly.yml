@@ -63,7 +63,7 @@ jobs:
       - name: Setup Android SDK & NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-34 platforms;android-36 build-tools;34.0.0 ndk;26.1.10909125'
+          packages: 'platform-tools platforms;android-34 platforms;android-36 platforms;android-37.0 build-tools;34.0.0 build-tools;36.0.0 ndk;26.1.10909125'
 
       # Set NDK_HOME environment variable required by Tauri CLI
       - name: Set Android NDK Environment Variable
@@ -91,9 +91,10 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      # 10. Apply custom patches (override App ID) before Tauri Android init
-      - name: Run Python Patch Script
-        run: python3 scripts/patch_app.py
+      # 10. Override App ID in tauri.conf.json before Tauri Android init
+      - name: Override App ID
+        run: python3 scripts/override_app_id.py
+
       # 11. Install npm packages and initialize Tauri Android inside 'source/app'
       - name: Install dependencies & Init Tauri Android
         working-directory: source/app
@@ -101,12 +102,16 @@ jobs:
           npm install
           npm run tauri android init
 
-      # 12. Build unsigned release APK
+      # 12. Fix compileSdk mismatch in generated Android subprojects
+      - name: Fix Subproject compileSdk
+        run: python3 scripts/fix_subproject_compile_sdk.py
+
+      # 13. Build unsigned release APK
       - name: Build Release APK
         working-directory: source/app
         run: npm run tauri android build
 
-      # 13. Sign the release APK using the cached or newly generated keystore
+      # 14. Sign the release APK using the cached or newly generated keystore
       - name: Sign Release APK
         run: |
           UNSIGNED_APK=$(find source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release -name "*-unsigned.apk" | head -n 1)
@@ -120,7 +125,7 @@ jobs:
             --out "$SIGNED_APK" \
             "$UNSIGNED_APK"
 
-      # 14. Temporarily disabled release upload (see full file/repo for commented upload step)
+      # 15. Temporarily disabled release upload (see full file/repo for commented upload step)
       # - name: Upload APK to Nightly Release
       #   uses: softprops/action-gh-release@v2
       #   with:
