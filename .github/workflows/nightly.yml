@@ -1,4 +1,4 @@
-name: Nightly Android Debug Build
+name: Nightly Android Release Build
 
 on:
   schedule:
@@ -60,11 +60,11 @@ jobs:
       - name: Set Android NDK Environment Variable
         run: echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> $GITHUB_ENV
 
-      # 7. Restore consistent debug keystore for seamless app updates
-      - name: Restore Android Debug Keystore
+      # 7. Restore keystore for consistent APK signing
+      - name: Restore Android Keystore
         run: |
           mkdir -p ~/.android
-          echo "${{ secrets.ANDROID_DEBUG_KEYSTORE }}" | base64 -d > ~/.android/debug.keystore
+          echo "${{ secrets.ANDROID_DEBUG_KEYSTORE }}" | base64 -d > ~/.android/signing.keystore
 
       # 8. Install npm packages and initialize Tauri Android inside 'source/app'
       - name: Install dependencies & Init Tauri Android
@@ -73,12 +73,26 @@ jobs:
           npm install
           npm run tauri android init
 
-      # 9. Build debug APK (use build --debug instead of dev for CI)
-      - name: Build Debug APK
+      # 9. Build unsigned release APK
+      - name: Build Release APK
         working-directory: source/app
-        run: npm run tauri android build -- --debug
+        run: npm run tauri android build
 
-      # 10. Upload and overwrite the APK in the nightly release tag of this repository
+      # 10. Sign the release APK using Android SDK's apksigner
+      - name: Sign Release APK
+        run: |
+          UNSIGNED_APK=$(find source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release -name "*-unsigned.apk" | head -n 1)
+          SIGNED_APK="source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-signed.apk"
+
+          $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
+            --ks ~/.android/signing.keystore \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out "$SIGNED_APK" \
+            "$UNSIGNED_APK"
+
+      # 11. Upload and overwrite the signed APK in the nightly release tag
       - name: Upload APK to Nightly Release
         uses: softprops/action-gh-release@v2
         with:
@@ -86,4 +100,4 @@ jobs:
           name: Nightly Build
           prerelease: true
           make_latest: false
-          files: source/app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          files: source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-signed.apk
