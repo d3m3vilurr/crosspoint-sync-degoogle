@@ -36,6 +36,14 @@ jobs:
         with:
           path: .last-built-sha
           key: upstream-built-sha-${{ steps.upstream.outputs.sha }}
+
+      # Touch the keystore cache daily so it never expires during quiet upstream weeks
+      - name: Keep signing keystore cache alive
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/signing.keystore
+          key: android-nightly-signing-keystore-v1
+
       - name: Decide whether to build
         id: decide
         run: |
