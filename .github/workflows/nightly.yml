@@ -63,7 +63,7 @@ jobs:
       - name: Setup Android SDK & NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;34.0.0 ndk;26.1.10909125'
+          packages: 'platform-tools platforms;android-34 platforms;android-36 build-tools;34.0.0 ndk;26.1.10909125'
 
       # Set NDK_HOME environment variable required by Tauri CLI
       - name: Set Android NDK Environment Variable
