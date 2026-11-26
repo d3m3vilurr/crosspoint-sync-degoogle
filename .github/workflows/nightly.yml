@@ -2,8 +2,8 @@ name: Nightly Android Release Build
 
 on:
   schedule:
-     # Run daily at 00:00 UTC
-     - cron: '0 0 * * *'
+    # Run daily at 00:00 UTC
+    - cron: '0 0 * * *'
 
   # Allow manual trigger from the Actions tab
   workflow_dispatch:
@@ -17,14 +17,44 @@ env:
   CUSTOM_APP_ID: com.crosspointreader.sync.degoogle
 
 jobs:
+  # Job 1: Lightweight check to see if upstream has new commits
+  check-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.decide.outputs.should_build }}
+      sha: ${{ steps.upstream.outputs.sha }}
+    steps:
+      - name: Get latest upstream commit SHA
+        id: upstream
+        run: |
+          SHA=$(git ls-remote https://github.com refs/heads/main | cut -f1)
+          echo "sha=$SHA" >> $GITHUB_OUTPUT
+
+      - name: Check if SHA was already built
+        id: cache-sha
+        uses: actions/cache/restore@v4
+        with:
+          path: .last-built-sha
+          key: upstream-built-sha-${{ steps.upstream.outputs.sha }}
+      - name: Decide whether to build
+        id: decide
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ steps.cache-sha.outputs.cache-hit }}" != "true" ]; then
+            echo "should_build=true" >> $GITHUB_OUTPUT
+          else
+            echo "should_build=false" >> $GITHUB_OUTPUT
+          fi
+
+  # Job 2: Full Android build (runs only when upstream changed or triggered manually)
   build-android:
+    needs: check-changes
+    if: needs.check-changes.outputs.should_build == 'true'
     runs-on: ubuntu-latest
 
     steps:
       # 1. Checkout this repository to access custom patch scripts
       - name: Checkout current repository
         uses: actions/checkout@v4
-
       # 2. Clone the external crosspoint-sync repository into the 'source' directory
       - name: Checkout crosspoint-sync repository
         uses: actions/checkout@v4
@@ -58,7 +88,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # 7. Setup Android SDK & NDK (includes android-36 required by the project)
+      # 7. Setup Android SDK & NDK (includes all required SDK platforms and build-tools)
       - name: Setup Android SDK & NDK
         uses: android-actions/setup-android@v3
         with:
@@ -75,6 +105,7 @@ jobs:
         with:
           path: ~/.android/signing.keystore
           key: android-nightly-signing-keystore-v1
+
       # 9. Generate a new keystore automatically if no cached keystore was found
       - name: Generate Android Keystore if Missing
         if: steps.cache-keystore.outputs.cache-hit != 'true'
@@ -125,12 +156,23 @@ jobs:
             --out "$SIGNED_APK" \
             "$UNSIGNED_APK"
 
-      # 15. Temporarily disabled release upload (see full file/repo for commented upload step)
+      # 15. Upload and overwrite the signed APK in the nightly release tag
       - name: Upload APK to Nightly Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly
           name: Nightly Build
+          body: "Automated nightly build from upstream commit `${{ needs.check-changes.outputs.sha }}`."
           prerelease: true
           make_latest: false
           files: source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/crosspoint-sync-degoogle.apk
+
+      # 16. Save the built upstream commit SHA to cache so identical commits are skipped
+      - name: Record Built Upstream SHA
+        run: echo "${{ needs.check-changes.outputs.sha }}" > .last-built-sha
+
+      - name: Save Built SHA Cache
+        uses: actions/cache/save@v4
+        with:
+          path: .last-built-sha
+          key: upstream-built-sha-${{ needs.check-changes.outputs.sha }}
