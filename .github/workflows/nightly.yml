@@ -7,6 +7,12 @@ on:
 
   # Allow manual trigger from the Actions tab
   workflow_dispatch:
+    inputs:
+      force_build:
+        description: 'Force rebuild even if upstream has no new commits'
+        required: false
+        default: false
+        type: boolean
 
 # Grant permissions to create and overwrite releases in the current repository
 permissions:
@@ -47,7 +53,7 @@ jobs:
       - name: Decide whether to build
         id: decide
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ steps.cache-sha.outputs.cache-hit }}" != "true" ]; then
+          if [ "${{ inputs.force_build }}" == "true" ] || [ "${{ steps.cache-sha.outputs.cache-hit }}" != "true" ]; then
             echo "should_build=true" >> $GITHUB_OUTPUT
           else
             echo "should_build=false" >> $GITHUB_OUTPUT
