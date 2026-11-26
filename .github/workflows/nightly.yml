@@ -33,7 +33,7 @@ jobs:
       - name: Get latest upstream commit SHA
         id: upstream
         run: |
-          SHA=$(git ls-remote https://github.com refs/heads/main | cut -f1)
+          SHA=$(git ls-remote https://github.com/crosspoint-reader/crosspoint-sync refs/heads/main | cut -f1)
           echo "sha=$SHA" >> $GITHUB_OUTPUT
 
       - name: Check if SHA was already built
@@ -170,13 +170,18 @@ jobs:
             --out "$SIGNED_APK" \
             "$UNSIGNED_APK"
 
+      # Extract exact commit SHA from the cloned source directory
+      - name: Get built commit SHA
+        id: built-sha
+        run: echo "sha=$(git -C source rev-parse HEAD)" >> $GITHUB_OUTPUT
+
       # 15. Upload and overwrite the signed APK in the nightly release tag
       - name: Upload APK to Nightly Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly
           name: Nightly Build
-          body: "Automated nightly build from upstream commit `${{ needs.check-changes.outputs.sha }}`."
+          body: "Automated nightly build from upstream commit `${{ steps.built-sha.outputs.sha }}`."
           prerelease: true
           make_latest: false
           files: source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/crosspoint-sync-degoogle.apk
