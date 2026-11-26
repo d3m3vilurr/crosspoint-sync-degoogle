@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 # Target app identifier to inject before `tauri android init`
-NEW_APP_ID = os.environ.get("CUSTOM_APP_ID", "com.d3m3vilurr.sync.custom")
+NEW_APP_ID = os.environ.get("CUSTOM_APP_ID", "com.crosspointreader.sync.degoogle")
 TAURI_CONF_PATH = Path("source/app/src-tauri/tauri.conf.json")
 
 

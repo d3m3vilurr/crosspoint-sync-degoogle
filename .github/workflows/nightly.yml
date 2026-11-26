@@ -15,7 +15,7 @@ permissions:
 
 env:
   # Custom Android application ID
-  CUSTOM_APP_ID: com.d3m3vilurr.sync.custom
+  CUSTOM_APP_ID: com.crosspointreader.sync.degoogle
 
 jobs:
   build-android:
