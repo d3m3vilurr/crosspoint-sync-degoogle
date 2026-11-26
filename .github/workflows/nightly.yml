@@ -1,0 +1,89 @@
+name: Nightly Android Debug Build
+
+on:
+  schedule:
+    # Run daily at 00:00 UTC (09:00 KST)
+    - cron: '0 0 * * *'
+  # Allow manual trigger from the Actions tab
+  workflow_dispatch:
+
+# Grant permissions to create and overwrite releases in the current repository
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Clone the external crosspoint-sync repository into the 'source' directory
+      - name: Checkout crosspoint-sync repository
+        uses: actions/checkout@v4
+        with:
+          repository: crosspoint-reader/crosspoint-sync
+          path: source
+
+      # 2. Setup Node.js and cache npm dependencies from the 'app' subdirectory
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: source/app/package-lock.json
+
+      # 3. Install Rust toolchain and Android targets
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      # 4. Cache Rust dependencies and build artifacts inside 'source/app/src-tauri'
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'source/app/src-tauri'
+
+      # 5. Setup Java (JDK 17)
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # 6. Setup Android SDK & NDK (replaces the need for Android Studio in CI)
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;26.1.10909125'
+
+      # Set NDK_HOME environment variable required by Tauri CLI
+      - name: Set Android NDK Environment Variable
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> $GITHUB_ENV
+
+      # 7. Restore consistent debug keystore for seamless app updates
+      - name: Restore Android Debug Keystore
+        run: |
+          mkdir -p ~/.android
+          echo "${{ secrets.ANDROID_DEBUG_KEYSTORE }}" | base64 -d > ~/.android/debug.keystore
+
+      # 8. Install npm packages and initialize Tauri Android inside 'source/app'
+      - name: Install dependencies & Init Tauri Android
+        working-directory: source/app
+        run: |
+          npm install
+          npm run tauri android init
+
+      # 9. Build debug APK (use build --debug instead of dev for CI)
+      - name: Build Debug APK
+        working-directory: source/app
+        run: npm run tauri android build -- --debug
+
+      # 10. Upload and overwrite the APK in the nightly release tag of this repository
+      - name: Upload APK to Nightly Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: Nightly Build
+          prerelease: true
+          make_latest: false
+          files: source/app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
