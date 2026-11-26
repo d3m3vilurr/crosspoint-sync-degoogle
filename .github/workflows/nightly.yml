@@ -1,10 +1,9 @@
 name: Nightly Android Release Build
 
 on:
-  # Temporarily disabled scheduled builds for manual testing
-  # schedule:
-  #   # Run daily at 00:00 UTC (09:00 KST)
-  #   - cron: '0 0 * * *'
+  schedule:
+     # Run daily at 00:00 UTC
+     - cron: '0 0 * * *'
 
   # Allow manual trigger from the Actions tab
   workflow_dispatch:
@@ -116,7 +115,7 @@ jobs:
       - name: Sign Release APK
         run: |
           UNSIGNED_APK=$(find source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release -name "*-unsigned.apk" | head -n 1)
-          SIGNED_APK="source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-signed.apk"
+          SIGNED_APK="source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/crosspoint-sync-degoogle.apk"
 
           $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
             --ks ~/.android/signing.keystore \
@@ -127,11 +126,11 @@ jobs:
             "$UNSIGNED_APK"
 
       # 15. Temporarily disabled release upload (see full file/repo for commented upload step)
-      # - name: Upload APK to Nightly Release
-      #   uses: softprops/action-gh-release@v2
-      #   with:
-      #     tag_name: nightly
-      #     name: Nightly Build
-      #     prerelease: true
-      #     make_latest: false
-      #     files: source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-signed.apk
+      - name: Upload APK to Nightly Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: Nightly Build
+          prerelease: true
+          make_latest: false
+          files: source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/crosspoint-sync-degoogle.apk
