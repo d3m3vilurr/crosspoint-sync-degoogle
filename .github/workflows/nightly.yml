@@ -13,19 +13,27 @@ on:
 permissions:
   contents: write
 
+env:
+  # Custom Android application ID
+  CUSTOM_APP_ID: com.d3m3vilurr.sync.custom
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Clone the external crosspoint-sync repository into the 'source' directory
+      # 1. Checkout this repository to access custom patch scripts
+      - name: Checkout current repository
+        uses: actions/checkout@v4
+
+      # 2. Clone the external crosspoint-sync repository into the 'source' directory
       - name: Checkout crosspoint-sync repository
         uses: actions/checkout@v4
         with:
           repository: crosspoint-reader/crosspoint-sync
           path: source
 
-      # 2. Setup Node.js and cache npm dependencies from the 'app' subdirectory
+      # 3. Setup Node.js and cache npm dependencies from the 'app' subdirectory
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -33,44 +41,42 @@ jobs:
           cache: 'npm'
           cache-dependency-path: source/app/package-lock.json
 
-      # 3. Install Rust toolchain and Android targets
+      # 4. Install Rust toolchain and Android targets
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-
-      # 4. Cache Rust dependencies and build artifacts inside 'source/app/src-tauri'
+      # 5. Cache Rust dependencies and build artifacts inside 'source/app/src-tauri'
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: 'source/app/src-tauri'
 
-      # 5. Setup Java (JDK 17)
+      # 6. Setup Java (JDK 17)
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      # 6. Setup Android SDK & NDK (replaces the need for Android Studio in CI)
+      # 7. Setup Android SDK & NDK (includes android-36 required by the project)
       - name: Setup Android SDK & NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;26.1.10909125'
+          packages: 'platform-tools platforms;android-36 build-tools;34.0.0 ndk;26.1.10909125'
 
       # Set NDK_HOME environment variable required by Tauri CLI
       - name: Set Android NDK Environment Variable
         run: echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> $GITHUB_ENV
 
-      # 7. Restore cached Android keystore if it exists
+      # 8. Restore cached Android keystore if it exists
       - name: Cache Android Keystore
         id: cache-keystore
         uses: actions/cache@v4
         with:
           path: ~/.android/signing.keystore
           key: android-nightly-signing-keystore-v1
-
-      # 8. Generate a new keystore automatically if no cached keystore was found
+      # 9. Generate a new keystore automatically if no cached keystore was found
       - name: Generate Android Keystore if Missing
         if: steps.cache-keystore.outputs.cache-hit != 'true'
         run: |
@@ -85,19 +91,22 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      # 9. Install npm packages and initialize Tauri Android inside 'source/app'
+      # 10. Apply custom patches (override App ID) before Tauri Android init
+      - name: Run Python Patch Script
+        run: python3 scripts/patch_app.py
+      # 11. Install npm packages and initialize Tauri Android inside 'source/app'
       - name: Install dependencies & Init Tauri Android
         working-directory: source/app
         run: |
           npm install
           npm run tauri android init
 
-      # 10. Build unsigned release APK
+      # 12. Build unsigned release APK
       - name: Build Release APK
         working-directory: source/app
         run: npm run tauri android build
 
-      # 11. Sign the release APK using the cached or newly generated keystore
+      # 13. Sign the release APK using the cached or newly generated keystore
       - name: Sign Release APK
         run: |
           UNSIGNED_APK=$(find source/app/src-tauri/gen/android/app/build/outputs/apk/universal/release -name "*-unsigned.apk" | head -n 1)
@@ -111,7 +120,7 @@ jobs:
             --out "$SIGNED_APK" \
             "$UNSIGNED_APK"
 
-      # 12. Temporarily disabled release upload during manual build testing
+      # 14. Temporarily disabled release upload (see full file/repo for commented upload step)
       # - name: Upload APK to Nightly Release
       #   uses: softprops/action-gh-release@v2
       #   with:
