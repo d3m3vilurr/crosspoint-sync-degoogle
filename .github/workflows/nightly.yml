@@ -2,8 +2,8 @@ name: Nightly Android Release Build
 
 on:
   schedule:
-    # Run daily at 00:00 UTC
-    - cron: '0 0 * * *'
+    - cron: '17 3 * * *'
+      timezone: 'UTC'
 
   # Allow manual trigger from the Actions tab
   workflow_dispatch:
